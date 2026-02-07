@@ -1,0 +1,239 @@
+    # STEP 1: Import Required Libraries
+
+    import pandas as pd
+    import numpy as np
+    import re
+
+    import nltk
+    from nltk.tokenize import word_tokenize
+    from nltk.corpus import stopwords
+
+    import spacy
+    from textblob import TextBlob
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    sns.set(style="whitegrid")
+
+    # STEP 2: Download Required NLTK Resources
+
+    nltk.download("punkt")
+    nltk.download("punkt_tab")
+    nltk.download("stopwords")
+
+    # STEP 3: Load spaCy Language Model
+
+    nlp = spacy.load("en_core_web_sm")
+
+    # STEP 4: Create a VERY LARGE & REALISTIC DATASET
+
+    login_issues = [
+        "cant login to my account",
+        "login page not loading",
+        "password reset not working",
+        "account locked after attempts",
+        "unable to sign in"
+    ]
+
+    payment_issues = [
+        "payment failed but money deducted",
+        "charged twice for same order",
+        "refund not received yet",
+        "billing error in invoice",
+        "transaction unsuccessful"
+    ]
+
+    subscription_issues = [
+        "subscription expired after payment",
+        "unable to renew subscription",
+        "plan upgraded but not applied",
+        "subscription cancellation failed",
+        "wrong plan activated"
+    ]
+
+    technical_issues = [
+        "app crashes frequently",
+        "dashboard not opening",
+        "website very slow",
+        "system throws error",
+        "unexpected behaviour in app"
+    ]
+
+    all_tickets = (
+        login_issues * 250 +
+        payment_issues * 250 +
+        subscription_issues * 250 +
+        technical_issues * 250
+    )
+
+    np.random.shuffle(all_tickets)
+
+    df = pd.DataFrame({
+        "ticket_id": range(1, len(all_tickets) + 1),
+        "raw_text": all_tickets
+    })
+
+    df.head()
+
+    # STEP 5: Dataset Overview
+
+    df.info()
+
+    df.sample(5)
+
+     # STEP 6: Text Cleaning (Noise Removal)
+
+    def clean_text(text):
+        text = text.lower()
+        text = re.sub(r"[^a-z\s]", "", text)
+        text = re.sub(r"\s+", " ", text)
+        return text.strip()
+
+    df["clean_text"] = df["raw_text"].apply(clean_text)
+    df[["raw_text", "clean_text"]].head()
+
+    # STEP 7: Spelling Correction (TextBlob)
+
+
+    def correct_spelling(text):
+        return str(TextBlob(text).correct())
+
+    df["corrected_text"] = df["clean_text"].apply(correct_spelling)
+    df[["clean_text", "corrected_text"]].head()
+
+    # STEP 8: Tokenization (NLTK)
+
+    df["tokens"] = df["corrected_text"].apply(word_tokenize)
+    df[["corrected_text", "tokens"]].head()
+
+    # STEP 9: Stop-Word Removal (NLTK)
+
+    stop_words = set(stopwords.words("english"))
+
+    def remove_stopwords(tokens):
+        return [word for word in tokens if word not in stop_words]
+
+    df["tokens_no_stopwords"] = df["tokens"].apply(remove_stopwords)
+    df[["tokens", "tokens_no_stopwords"]].head()
+
+    # STEP 10: Lemmatization (spaCy)
+
+    def lemmatize_text(text):
+        doc = nlp(text)
+        return [token.lemma_ for token in doc if not token.is_stop]
+
+    df["lemmas"] = df["corrected_text"].apply(lemmatize_text)
+    df[["corrected_text", "lemmas"]].head()
+
+    # STEP 11: Named Entity Recognition (NER)
+
+    def extract_entities(text):
+        doc = nlp(text)
+        return [(ent.text, ent.label_) for ent in doc.ents]
+
+    df["entities"] = df["raw_text"].apply(extract_entities)
+    df[["raw_text", "entities"]].sample(5)
+
+    # STEP 12: Ticket Category Annotation
+
+    def assign_category(text):
+        if "login" in text or "password" in text:
+            return "Login Issue"
+        elif "payment" in text or "refund" in text or "charged" in text:
+            return "Payment Issue"
+        elif "subscription" in text or "plan" in text:
+            return "Subscription Issue"
+        else:
+            return "Technical Issue"
+
+    df["category"] = df["corrected_text"].apply(assign_category)
+    df["category"].value_counts()
+
+    # STEP 13: Final Annotated Dataset
+
+    df.head()
+
+    # STEP 14: Import Visualization Libraries
+
+    import matplotlib.pyplot as plt
+    import seaborn as sns
+
+    sns.set(style="whitegrid")
+
+    # STEP 15: Visualization 1 – Ticket Category Distribution
+
+    plt.figure(figsize=(8, 5))
+    sns.countplot(data=df, x="category")
+    plt.title("Distribution of Customer Support Ticket Categories")
+    plt.xlabel("Ticket Category")
+    plt.ylabel("Number of Tickets")
+    plt.show()
+
+    # STEP 16: Visualization 2 – Text Length Before vs After Cleaning
+
+    df["raw_length"] = df["raw_text"].apply(lambda x: len(x.split()))
+    df["clean_length"] = df["clean_text"].apply(lambda x: len(x.split()))
+
+    plt.figure(figsize=(8, 5))
+    sns.histplot(df["raw_length"], color="red", label="Raw Text", kde=True)
+    sns.histplot(df["clean_length"], color="green", label="Cleaned Text", kde=True)
+    plt.legend()
+    plt.title("Text Length Distribution Before vs After Cleaning")
+    plt.xlabel("Number of Words")
+    plt.ylabel("Frequency")
+    plt.show()
+
+    # STEP 17: Visualization 3 – Token Reduction After Stopword Removal
+
+    df["token_count"] = df["tokens"].apply(len)
+    df["token_no_stop_count"] = df["tokens_no_stopwords"].apply(len)
+
+    avg_counts = df[["token_count", "token_no_stop_count"]].mean()
+
+    plt.figure(figsize=(6, 4))
+    avg_counts.plot(kind="bar")
+    plt.title("Average Token Count Before vs After Stopword Removal")
+    plt.ylabel("Average Token Count")
+    plt.show()
+
+    # STEP 18: Visualization 4 – Sentiment Distribution (TextBlob)
+
+    def get_sentiment(text):
+        polarity = TextBlob(text).sentiment.polarity
+        if polarity > 0:
+            return "Positive"
+        elif polarity < 0:
+            return "Negative"
+        else:
+            return "Neutral"
+
+    df["sentiment"] = df["corrected_text"].apply(get_sentiment)
+
+    # STEP 19: Visualization 5 – Most Common Words (After Cleaning)
+
+    plt.figure(figsize=(6, 4))
+    sns.countplot(data=df, x="sentiment")
+    plt.title("Customer Ticket Sentiment Distribution")
+    plt.xlabel("Sentiment")
+    plt.ylabel("Number of Tickets")
+    plt.show()
+
+    # STEP 19: Visualization 5 – Most Common Words (After Cleaning)
+
+    from collections import Counter
+
+    all_words = [word for tokens in df["tokens_no_stopwords"] for word in tokens]
+    word_freq = Counter(all_words).most_common(10)
+
+    words, counts = zip(*word_freq)
+
+    plt.figure(figsize=(8, 4))
+    sns.barplot(x=list(words), y=list(counts))
+    plt.title("Top 10 Most Frequent Words After Preprocessing")
+    plt.xlabel("Words")
+    plt.ylabel("Frequency")
+    plt.show()
+
+    # STEP 20: Save Dataset
+
+    df.to_csv("customer_support_large_annotated_dataset.csv", index=False)
